@@ -29,7 +29,7 @@ if [ ! -d "${TF_DIR}" ]; then
   exit 1
 fi
 
-CLUSTER_ARN=$(cd "${TF_DIR}" && terraform output -raw gateway_service_name 2>/dev/null | sed 's|-gateway-service||')
+CLUSTER_ARN=$(cd "${TF_DIR}" && terraform output -raw ecs_cluster_name 2>/dev/null)
 
 # Determine which task definition to use
 if [ "${MIGRATION_TYPE}" = "up" ]; then

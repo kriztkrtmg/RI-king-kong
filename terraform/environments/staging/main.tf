@@ -250,3 +250,7 @@ output "kong_gateway_sg_id" {
   description = "Kong gateway ECS tasks security group (needed to add inbound rule on hn-alb SG)"
   value       = module.security_groups.kong_gateway_security_group_id
 }
+
+output "ecs_cluster_name" {
+  value = var.ecs_cluster_name
+}

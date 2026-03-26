@@ -114,6 +114,8 @@ locals {
     { name = "KONG_PG_PORT", value = tostring(var.db_port) },
     { name = "KONG_PG_DATABASE", value = var.db_name },
     { name = "KONG_PG_USER", value = var.db_username },
+    { name = "KONG_PG_SSL", value = "on" },
+    { name = "KONG_PG_SSL_VERIFY", value = "off" },
     { name = "KONG_PG_TIMEOUT", value = "5000" },
     { name = "KONG_PG_POOL_SIZE", value = "10" },
     { name = "KONG_PROXY_LISTEN", value = "0.0.0.0:${var.kong_proxy_port}" },

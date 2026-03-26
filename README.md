@@ -176,63 +176,96 @@ curl http://localhost:8000/agencyheight/actuator/health
 
 ### Prerequisites
 - Existing ECS cluster and VPC
-- ACM certificate for your domain
-- Route53 hosted zone
+- ACM wildcard certificate for `*.joinhobnob.com` (covers all Kong subdomains across environments)
+- Route53 hosted zone for `joinhobnob.com`
 - Terraform >= 1.5
+- AWS CLI with [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html) (`brew install --cask session-manager-plugin`)
+- AWS profile with static IAM access keys (SSO session tokens expire too quickly for long Terraform operations like RDS creation)
+
+### ACM Certificate
+
+If no wildcard cert exists for `*.joinhobnob.com`, request one:
+
+```bash
+aws acm request-certificate \
+  --domain-name "*.joinhobnob.com" \
+  --validation-method DNS \
+  --region us-east-1
+
+# Add the DNS validation CNAME to Route53, then wait for ISSUED status
+```
+
+### AWS Credentials
+
+Use a named profile with static IAM access keys to avoid session expiry during long-running Terraform operations (RDS creation takes ~8 minutes):
+
+```bash
+aws configure set aws_access_key_id <KEY> --profile sujal
+aws configure set aws_secret_access_key <SECRET> --profile sujal
+aws configure set region us-east-1 --profile sujal
+export AWS_PROFILE=sujal
+```
 
 ### Deploy (Dev)
 
 ```bash
-cd kong/terraform/environments/dev
+cd terraform/environments/dev
 cp terraform.tfvars.example terraform.tfvars
-# Edit terraform.tfvars with real values
+# Edit terraform.tfvars with real values (VPC, subnets, ECS cluster, ACM cert ARN)
 
 terraform init
 terraform plan -out=plan.tfplan
 terraform apply plan.tfplan
+
+# Force deploy the latest task definition (needed if ECS service was created before task def updates)
+aws ecs update-service --cluster dev-api-hn --service kong-dev-gateway-service \
+  --task-definition kong-dev-gateway --force-new-deployment
+aws ecs wait services-stable --cluster dev-api-hn --services kong-dev-gateway-service
 
 # Run migrations (first time: bootstrap)
-../../scripts/run-migrations.sh dev
+# First deployment requires SUBNETS and SECURITY_GROUP since no gateway service is running yet
+SUBNETS="<private-subnet-1>,<private-subnet-2>" \
+SECURITY_GROUP="$(terraform output -raw kong_gateway_sg_id)" \
+  ../../scripts/run-migrations.sh dev
 
-# Configure services
-HN_ALB_DNS=$(aws elbv2 describe-load-balancers --names hn-alb-dev \
-  --query 'LoadBalancers[0].DNSName' --output text)
-UPSTREAM_ALB_HOST="${HN_ALB_DNS}" \
-  ../../config/setup-services.sh https://dev.kong-admin.joinhobnob.com
+# Subsequent migrations (e.g. Kong version upgrades) pull network config from the running service
+# ../../scripts/run-migrations.sh dev up
 ```
 
-### Deploy (Staging)
+### Configure Services via Admin API
+
+The Admin ALB is **internal** (VPC only). To run the setup script from your local machine, use SSM port forwarding:
 
 ```bash
-cd kong/terraform/environments/staging
-cp terraform.tfvars.example terraform.tfvars
-# Edit terraform.tfvars with real values
+# 1. Get the running Kong task's SSM target
+TASK_ARN=$(aws ecs list-tasks --cluster <cluster> --service-name kong-<env>-gateway-service \
+  --query 'taskArns[0]' --output text)
+TASK_ID=$(echo "$TASK_ARN" | awk -F/ '{print $NF}')
+RUNTIME_ID=$(aws ecs describe-tasks --cluster <cluster> --tasks "$TASK_ARN" \
+  --query 'tasks[0].containers[?name==`kong-gateway`].runtimeId' --output text)
 
-terraform init
-terraform plan -out=plan.tfplan
-terraform apply plan.tfplan
+# 2. Start port forwarding (run in a separate terminal)
+aws ssm start-session \
+  --target "ecs:<cluster>_${TASK_ID}_${RUNTIME_ID}" \
+  --document-name AWS-StartPortForwardingSession \
+  --parameters '{"portNumber":["8001"],"localPortNumber":["9001"]}'
 
-# Run migrations
-../../scripts/run-migrations.sh staging
-
-# Configure services (Kong targets hn-alb-staging as upstream)
-HN_ALB_DNS=$(aws elbv2 describe-load-balancers --names hn-alb-staging \
+# 3. Configure services (in your main terminal)
+HN_ALB_DNS=$(aws elbv2 describe-load-balancers --names hn-alb-<env> \
   --query 'LoadBalancers[0].DNSName' --output text)
 UPSTREAM_ALB_HOST="${HN_ALB_DNS}" \
-  ../../config/setup-services.sh https://staging.kong-admin.joinhobnob.com
+  config/setup-services.sh http://localhost:9001
+
+# 4. Generate API keys for consumers
+curl -X POST http://localhost:9001/consumers/internal-services/key-auth
+curl -X POST http://localhost:9001/consumers/saas-integrations/key-auth
 ```
 
-### Deploy (Production)
+### Deploy (Staging / Production)
 
-```bash
-cd kong/terraform/environments/production
-# Same steps as staging with production values
-# Ensure: Multi-AZ RDS, 2+ desired tasks, on-demand Fargate
-
-../../scripts/run-migrations.sh production
-UPSTREAM_ALB_HOST="${HN_ALB_DNS}" \
-  ../../config/setup-services.sh https://kong-admin.joinhobnob.com
-```
+Same steps as dev with environment-specific values. For production, ensure:
+- Multi-AZ RDS, 2+ desired tasks, on-demand Fargate
+- Use `hn-alb-staging` or `hn-alb-prod` for `HN_ALB_DNS`
 
 ### One-Time Setup: Allow Kong → hn-alb
 
@@ -240,7 +273,7 @@ After the first Terraform apply, add an inbound rule on the existing ALB's secur
 
 ```bash
 KONG_GW_SG=$(terraform output -raw kong_gateway_sg_id)
-HN_ALB_SG=$(aws elbv2 describe-load-balancers --names hn-alb-staging \
+HN_ALB_SG=$(aws elbv2 describe-load-balancers --names hn-alb-<env> \
   --query 'LoadBalancers[0].SecurityGroups[0]' --output text)
 
 aws ec2 authorize-security-group-ingress \
