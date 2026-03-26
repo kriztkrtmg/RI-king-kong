@@ -1,0 +1,17 @@
+# Copy to terraform.tfvars and fill in real values
+aws_account_id      = "108362741642"
+vpc_id              = "vpc-xxxxxxxxxxxxxxxxx"
+vpc_cidr            = "10.0.0.0/16"
+public_subnet_ids   = ["subnet-aaa", "subnet-bbb"]
+private_subnet_ids  = ["subnet-ccc", "subnet-ddd"]
+ecs_cluster_arn     = "arn:aws:ecs:us-east-1:108362741642:cluster/your-cluster"
+ecs_cluster_name    = "your-cluster"
+acm_certificate_arn = "arn:aws:acm:us-east-1:108362741642:certificate/xxxxxxxx"
+kong_proxy_domain   = "api-gw.joinhobnob.com"
+kong_admin_domain   = "kong-admin.joinhobnob.com"
+kong_image          = "kong:3.9"
+access_logs_bucket  = "your-alb-access-logs-bucket"
+
+# Existing shared ALB (hn-alb-production)
+# Find via: aws elbv2 describe-load-balancers --names hn-alb-production --query 'LoadBalancers[0].SecurityGroups[0]'
+existing_alb_security_group_id = "sg-xxxxxxxxxxxxxxxxx"

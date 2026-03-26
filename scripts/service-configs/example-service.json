@@ -1,0 +1,9 @@
+{
+  "name": "billing-service",
+  "host": "internal-shared-alb-xxx.us-east-1.elb.amazonaws.com",
+  "port": 8080,
+  "path": "/billing",
+  "routes": ["/billing"],
+  "rate_limit_minute": 200,
+  "health_path": "/billing/health"
+}
