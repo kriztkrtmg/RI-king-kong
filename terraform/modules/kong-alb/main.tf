@@ -36,7 +36,7 @@ resource "aws_lb_target_group" "kong_proxy" {
   health_check {
     enabled             = true
     path                = "/status"
-    port                = "traffic-port"
+    port                = "8100"
     protocol            = "HTTP"
     matcher             = "200"
     interval            = 15

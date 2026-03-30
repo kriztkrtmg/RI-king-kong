@@ -45,6 +45,12 @@ variable "existing_alb_security_group_id" {
   default     = ""
 }
 
+variable "kong_status_port" {
+  description = "Kong status API port (used for ALB health checks)"
+  type        = number
+  default     = 8100
+}
+
 variable "tags" {
   type    = map(string)
   default = {}

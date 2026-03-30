@@ -1,0 +1,37 @@
+environment = "production"
+
+# --- Shared Infrastructure ---
+vpc_id              = "vpc-xxxxxxxxxxxxxxxxx"
+vpc_cidr            = "10.0.0.0/16"
+public_subnet_ids   = ["subnet-aaa", "subnet-bbb"]
+private_subnet_ids  = ["subnet-ccc", "subnet-ddd"]
+ecs_cluster_arn     = "arn:aws:ecs:us-east-1:108362741642:cluster/production-api-hn"
+ecs_cluster_name    = "production-api-hn"
+acm_certificate_arn = "arn:aws:acm:us-east-1:108362741642:certificate/xxxxxxxx"
+
+# --- Kong ---
+kong_proxy_domain  = "api-gw.joinhobnob.com"
+kong_admin_domain  = "kong-admin.joinhobnob.com"
+kong_image         = "kong:3.9"
+kong_log_level     = "notice"
+access_logs_bucket = "your-alb-access-logs-bucket"
+
+# --- Networking ---
+existing_alb_security_group_id = "sg-xxxxxxxxxxxxxxxxx"
+
+# --- ECS Sizing ---
+task_cpu        = 1024
+task_memory     = 2048
+desired_count   = 2
+autoscaling_min = 2
+autoscaling_max = 8
+
+# --- Database ---
+db_instance_class        = "db.t4g.small"
+db_allocated_storage     = 50
+db_max_allocated_storage = 200
+db_multi_az              = true
+
+# --- Observability ---
+log_retention_days = 90
+enable_ecs_exec    = false

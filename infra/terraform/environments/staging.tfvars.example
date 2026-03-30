@@ -1,0 +1,34 @@
+environment = "staging"
+
+# --- Shared Infrastructure ---
+vpc_id              = "vpc-xxxxxxxxxxxxxxxxx"
+vpc_cidr            = "10.0.0.0/16"
+public_subnet_ids   = ["subnet-aaa", "subnet-bbb"]
+private_subnet_ids  = ["subnet-ccc", "subnet-ddd"]
+ecs_cluster_arn     = "arn:aws:ecs:us-east-1:108362741642:cluster/staging-api-hn"
+ecs_cluster_name    = "staging-api-hn"
+acm_certificate_arn = "arn:aws:acm:us-east-1:108362741642:certificate/xxxxxxxx"
+
+# --- Kong ---
+kong_proxy_domain = "staging.api-gw.joinhobnob.com"
+kong_admin_domain = "staging.kong-admin.joinhobnob.com"
+kong_image        = "kong:3.9"
+kong_log_level    = "info"
+
+# --- Networking ---
+existing_alb_security_group_id = "sg-xxxxxxxxxxxxxxxxx"
+
+# --- ECS Sizing ---
+task_cpu        = 512
+task_memory     = 1024
+desired_count   = 1
+autoscaling_min = 1
+autoscaling_max = 3
+
+# --- Database ---
+db_instance_class = "db.t4g.micro"
+db_multi_az       = false
+
+# --- Observability ---
+log_retention_days = 14
+enable_ecs_exec    = true

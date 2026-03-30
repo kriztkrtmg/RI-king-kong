@@ -41,6 +41,15 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_kong" {
   ip_protocol                  = "tcp"
 }
 
+resource "aws_vpc_security_group_egress_rule" "alb_to_kong_status" {
+  security_group_id            = aws_security_group.kong_alb.id
+  description                  = "ALB health check to Kong status port"
+  referenced_security_group_id = aws_security_group.kong_gateway.id
+  from_port                    = var.kong_status_port
+  to_port                      = var.kong_status_port
+  ip_protocol                  = "tcp"
+}
+
 # --- Kong Admin ALB Security Group (internal only) ---
 resource "aws_security_group" "kong_admin_alb" {
   name        = "${var.name_prefix}-kong-admin-alb-sg"
@@ -96,6 +105,15 @@ resource "aws_vpc_security_group_ingress_rule" "kong_admin_from_alb" {
   referenced_security_group_id = aws_security_group.kong_admin_alb.id
   from_port                    = var.kong_admin_port
   to_port                      = var.kong_admin_port
+  ip_protocol                  = "tcp"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "kong_status_from_alb" {
+  security_group_id            = aws_security_group.kong_gateway.id
+  description                  = "Health check from Kong proxy ALB to status port"
+  referenced_security_group_id = aws_security_group.kong_alb.id
+  from_port                    = var.kong_status_port
+  to_port                      = var.kong_status_port
   ip_protocol                  = "tcp"
 }
 

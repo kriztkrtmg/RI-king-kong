@@ -12,3 +12,8 @@ override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
+
+# Environment-specific files with real values
+infra/terraform/environments/*.tfvars
+!infra/terraform/environments/*.tfvars.example
+infra/terraform/environments/*.tfbackend

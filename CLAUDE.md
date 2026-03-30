@@ -36,9 +36,9 @@ UPSTREAM_ALB_HOST="${HN_ALB_DNS}" \
 
 ### Terraform
 ```bash
-cd terraform/environments/{dev|staging|production}
-terraform init
-terraform plan -out=plan.tfplan
+cd infra/terraform
+terraform init -backend-config=environments/{dev|staging|production}.tfbackend
+terraform plan -var-file=environments/{dev|staging|production}.tfvars -out=plan.tfplan
 terraform apply plan.tfplan
 ```
 
@@ -86,16 +86,16 @@ AgencyHeight uses `/agencyheight` prefix (Kong-only convention). The authenticat
 - `scripts/rotate-jwks.sh` — Detects Auth0 key rotation and updates Kong JWT credential
 - `scripts/migrate-existing-services.sh` — Phase 2 helper for weighted DNS cutover
 
-## Terraform Modules
+## Terraform Structure
 
-All in `terraform/modules/`:
+Root config: `infra/terraform/` — split by concern (`versions.tf`, `backend.tf`, `provider.tf`, `variables.tf`, `data.tf`, `service.tf`, `outputs.tf`). Environment-specific values in `infra/terraform/environments/{env}.tfvars`.
+
+Modules in `terraform/modules/`:
 - **rds/** — PostgreSQL 16.4, credentials auto-generated and stored in Secrets Manager
 - **kong-ecs/** — ECS task definitions (gateway + migrations), IAM roles, CloudWatch logs, autoscaling
 - **kong-alb/** — Proxy ALB (internet-facing) + Admin ALB (internal), HTTPS listeners with ACM
 - **security-groups/** — Kong ALB, Admin ALB, and Gateway security groups
 - **route53/** — DNS alias records for proxy and admin domains
-
-Environments (`terraform/environments/{dev,staging,production}/`) each have `main.tf` and `terraform.tfvars.example`.
 
 ## Conventions
 
