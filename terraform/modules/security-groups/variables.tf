@@ -51,6 +51,12 @@ variable "kong_status_port" {
   default     = 8100
 }
 
+variable "enable_admin_gui" {
+  description = "Enable security group rules for Kong Manager GUI (ports 8001/8002 from proxy ALB)"
+  type        = bool
+  default     = false
+}
+
 variable "tags" {
   type    = map(string)
   default = {}

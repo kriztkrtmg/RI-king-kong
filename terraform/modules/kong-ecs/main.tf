@@ -120,7 +120,9 @@ locals {
     { name = "KONG_PG_POOL_SIZE", value = "10" },
     { name = "KONG_PROXY_LISTEN", value = "0.0.0.0:${var.kong_proxy_port}" },
     { name = "KONG_ADMIN_LISTEN", value = "0.0.0.0:${var.kong_admin_port}" },
-    { name = "KONG_ADMIN_GUI_LISTEN", value = "off" },
+    { name = "KONG_ADMIN_GUI_LISTEN", value = var.enable_admin_gui ? "0.0.0.0:8002" : "off" },
+    { name = "KONG_ADMIN_GUI_URL", value = var.admin_gui_url },
+    { name = "KONG_ADMIN_GUI_API_URL", value = var.admin_gui_api_url },
     { name = "KONG_STATUS_LISTEN", value = "0.0.0.0:8100" },
     { name = "KONG_LOG_LEVEL", value = var.kong_log_level },
     { name = "KONG_PROXY_ACCESS_LOG", value = "/dev/stdout" },
@@ -229,11 +231,11 @@ resource "aws_ecs_task_definition" "kong_gateway" {
       image     = var.kong_image
       essential = true
 
-      portMappings = [
+      portMappings = concat([
         { containerPort = var.kong_proxy_port, protocol = "tcp" },
         { containerPort = var.kong_admin_port, protocol = "tcp" },
         { containerPort = 8100, protocol = "tcp" },
-      ]
+      ], var.enable_admin_gui ? [{ containerPort = 8002, protocol = "tcp" }] : [])
 
       healthCheck = {
         command     = ["CMD", "kong", "health"]
@@ -296,6 +298,24 @@ resource "aws_ecs_service" "kong_gateway" {
     target_group_arn = var.admin_target_group_arn
     container_name   = "kong-gateway"
     container_port   = var.kong_admin_port
+  }
+
+  dynamic "load_balancer" {
+    for_each = var.enable_admin_gui && var.gui_target_group_arn != "" ? [1] : []
+    content {
+      target_group_arn = var.gui_target_group_arn
+      container_name   = "kong-gateway"
+      container_port   = 8002
+    }
+  }
+
+  dynamic "load_balancer" {
+    for_each = var.enable_admin_gui && var.admin_public_target_group_arn != "" ? [1] : []
+    content {
+      target_group_arn = var.admin_public_target_group_arn
+      container_name   = "kong-gateway"
+      container_port   = var.kong_admin_port
+    }
   }
 
   deployment_circuit_breaker {

@@ -1,0 +1,220 @@
+name: Configure Kong
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        type: choice
+        options:
+          - dev
+          - staging
+          # - production  # TODO: enable when ready
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  configure:
+    name: Configure Kong (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    concurrency:
+      group: kong-configure-${{ inputs.environment }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Resolve environment config
+        id: cfg
+        run: |
+          ENV="${{ inputs.environment }}"
+          echo "environment=${ENV}" >> "$GITHUB_OUTPUT"
+
+          # NOTE: Route53 DNS for *.joinhobnob.com does NOT resolve (NS mismatch).
+          # Use the internal ALB DNS directly with curl -k to skip SSL cert mismatch.
+          # The admin_url is resolved dynamically below from the ALB DNS name.
+          if [ "$ENV" = "production" ]; then
+            echo "auth0_domains=renegade.us.auth0.com,agencyheight.us.auth0.com" >> "$GITHUB_OUTPUT"
+            echo "alb_name=hn-alb-prod" >> "$GITHUB_OUTPUT"
+          elif [ "$ENV" = "staging" ]; then
+            echo "auth0_domains=renegade.us.auth0.com,agencyheight-staging.us.auth0.com" >> "$GITHUB_OUTPUT"
+            echo "alb_name=hn-alb-staging" >> "$GITHUB_OUTPUT"
+          else
+            echo "auth0_domains=renegade.us.auth0.com,agencyheight-dev.us.auth0.com" >> "$GITHUB_OUTPUT"
+            echo "alb_name=hn-alb-dev" >> "$GITHUB_OUTPUT"
+          fi
+
+          # Get Kong admin ALB DNS (internal) — used as ADMIN_URL
+          ADMIN_ALB_DNS=$(aws elbv2 describe-load-balancers \
+            --names "kong-${ENV}-kong-admin" \
+            --query 'LoadBalancers[0].DNSName' \
+            --output text)
+          echo "admin_url=https://${ADMIN_ALB_DNS}" >> "$GITHUB_OUTPUT"
+
+      - name: Get shared ALB DNS
+        id: alb
+        run: |
+          ALB_DNS=$(aws elbv2 describe-load-balancers \
+            --names "${{ steps.cfg.outputs.alb_name }}" \
+            --query 'LoadBalancers[0].DNSName' \
+            --output text)
+          echo "dns=${ALB_DNS}" >> "$GITHUB_OUTPUT"
+
+      # The admin ALB is internal — we need to run the setup from within the VPC.
+      # Strategy: upload scripts to S3, grant temporary S3 read access to the
+      # Kong task role, run a one-shot ECS Fargate task, then revoke access.
+      - name: Run Kong configuration via ECS task
+        run: |
+          ENV="${{ steps.cfg.outputs.environment }}"
+          ADMIN_URL="${{ steps.cfg.outputs.admin_url }}"
+          ALB_DNS="${{ steps.alb.outputs.dns }}"
+          AUTH0_DOMAINS="${{ steps.cfg.outputs.auth0_domains }}"
+          CLUSTER="${ENV}-api-hn"
+          GATEWAY_SERVICE="kong-${ENV}-gateway-service"
+
+          # Get network config from the running gateway service
+          NETWORK_CONFIG=$(aws ecs describe-services \
+            --cluster "$CLUSTER" \
+            --services "$GATEWAY_SERVICE" \
+            --query 'services[0].networkConfiguration' \
+            --output json)
+
+          SUBNETS=$(echo "$NETWORK_CONFIG" | jq -r '.awsvpcConfiguration.subnets | join(",")')
+          SECURITY_GROUPS=$(echo "$NETWORK_CONFIG" | jq -r '.awsvpcConfiguration.securityGroups | join(",")')
+
+          # Upload setup scripts to S3 (patched with curl -k for SSL skip)
+          BUCKET="renegade-tfstate-108362741642"
+          S3_PREFIX="tmp/kong-config-${ENV}"
+
+          # Patch scripts to use curl -k (admin ALB cert is *.joinhobnob.com but we hit ALB DNS)
+          sed 's/curl -sf/curl -skf/g; s/curl -s -o/curl -sk -o/g; s/curl -s /curl -sk /g' \
+            config/setup-services.sh > /tmp/setup-services-k.sh
+          sed 's/curl -sf/curl -skf/g; s/curl -s /curl -sk /g' \
+            scripts/rotate-jwks.sh > /tmp/rotate-jwks-k.sh
+
+          aws s3 cp /tmp/setup-services-k.sh "s3://${BUCKET}/${S3_PREFIX}/setup-services.sh"
+          aws s3 cp /tmp/rotate-jwks-k.sh "s3://${BUCKET}/${S3_PREFIX}/rotate-jwks.sh"
+
+          # Get the task role and add temporary S3 read access
+          TASK_ROLE_ARN=$(aws ecs describe-task-definition \
+            --task-definition "kong-${ENV}-gateway" \
+            --query 'taskDefinition.taskRoleArn' \
+            --output text)
+          EXEC_ROLE=$(aws ecs describe-task-definition \
+            --task-definition "kong-${ENV}-gateway" \
+            --query 'taskDefinition.executionRoleArn' \
+            --output text)
+          TASK_ROLE_NAME=$(echo "$TASK_ROLE_ARN" | awk -F'/' '{print $NF}')
+
+          S3_POLICY=$(cat <<POLICYEOF
+          {
+            "Version": "2012-10-17",
+            "Statement": [{
+              "Effect": "Allow",
+              "Action": ["s3:GetObject"],
+              "Resource": "arn:aws:s3:::${BUCKET}/${S3_PREFIX}/*"
+            }]
+          }
+          POLICYEOF
+          )
+          aws iam put-role-policy \
+            --role-name "$TASK_ROLE_NAME" \
+            --policy-name "kong-configure-s3-temp" \
+            --policy-document "$S3_POLICY"
+
+          # Pre-create CloudWatch log group (execution role lacks logs:CreateLogGroup)
+          aws logs create-log-group --log-group-name "/ecs/kong-${ENV}-configure" 2>/dev/null || true
+
+          # Register task definition using alpine (NOT amazon/aws-cli — entrypoint conflicts)
+          TASK_DEF=$(cat <<TASKEOF
+          {
+            "family": "kong-${ENV}-configure",
+            "networkMode": "awsvpc",
+            "requiresCompatibilities": ["FARGATE"],
+            "cpu": "512",
+            "memory": "1024",
+            "executionRoleArn": "${EXEC_ROLE}",
+            "taskRoleArn": "${TASK_ROLE_ARN}",
+            "containerDefinitions": [{
+              "name": "configure",
+              "image": "alpine:3.20",
+              "essential": true,
+              "command": ["sh", "-c", "apk add --no-cache curl jq bash aws-cli openssl > /dev/null 2>&1 && aws s3 cp s3://${BUCKET}/${S3_PREFIX}/setup-services.sh /tmp/setup.sh && aws s3 cp s3://${BUCKET}/${S3_PREFIX}/rotate-jwks.sh /tmp/rotate.sh && chmod +x /tmp/setup.sh /tmp/rotate.sh && AUTH0_DOMAINS='${AUTH0_DOMAINS}' UPSTREAM_ALB_HOST='${ALB_DNS}' bash /tmp/setup.sh ${ADMIN_URL} && AUTH0_DOMAIN=renegade.us.auth0.com bash /tmp/rotate.sh ${ADMIN_URL} && AUTH0_DOMAIN=agencyheight-${ENV}.us.auth0.com bash /tmp/rotate.sh ${ADMIN_URL}"],
+              "logConfiguration": {
+                "logDriver": "awslogs",
+                "options": {
+                  "awslogs-group": "/ecs/kong-${ENV}-configure",
+                  "awslogs-region": "us-east-1",
+                  "awslogs-stream-prefix": "configure"
+                }
+              }
+            }]
+          }
+          TASKEOF
+          )
+
+          TASK_DEF_ARN=$(aws ecs register-task-definition \
+            --cli-input-json "$TASK_DEF" \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+          echo "Task definition: $TASK_DEF_ARN"
+
+          # Run from PRIVATE subnets (internal ALB only reachable from VPC)
+          # assignPublicIp DISABLED — NAT Gateway provides internet for package downloads
+          SUBNET_JSON=$(echo "$SUBNETS" | awk -F',' '{for(i=1;i<=NF;i++) printf "\"%s\"%s", $i, (i<NF?",":""); print ""}')
+          SG_JSON=$(echo "$SECURITY_GROUPS" | awk -F',' '{for(i=1;i<=NF;i++) printf "\"%s\"%s", $i, (i<NF?",":""); print ""}')
+
+          TASK_ARN=$(aws ecs run-task \
+            --cluster "$CLUSTER" \
+            --task-definition "$TASK_DEF_ARN" \
+            --launch-type FARGATE \
+            --network-configuration "{\"awsvpcConfiguration\":{\"subnets\":[${SUBNET_JSON}],\"securityGroups\":[${SG_JSON}],\"assignPublicIp\":\"DISABLED\"}}" \
+            --query 'tasks[0].taskArn' \
+            --output text)
+          echo "Configuration task started: $TASK_ARN"
+
+          echo "Waiting for configuration to complete..."
+          aws ecs wait tasks-stopped --cluster "$CLUSTER" --tasks "$TASK_ARN"
+
+          EXIT_CODE=$(aws ecs describe-tasks \
+            --cluster "$CLUSTER" \
+            --tasks "$TASK_ARN" \
+            --query 'tasks[0].containers[0].exitCode' \
+            --output text)
+
+          # Cleanup: remove temporary S3 policy and files
+          aws iam delete-role-policy \
+            --role-name "$TASK_ROLE_NAME" \
+            --policy-name "kong-configure-s3-temp" || true
+          aws s3 rm "s3://${BUCKET}/${S3_PREFIX}/" --recursive || true
+
+          if [ "$EXIT_CODE" != "0" ]; then
+            echo "ERROR: Configuration task failed with exit code $EXIT_CODE"
+            echo "Check CloudWatch logs: /ecs/kong-${ENV}-configure"
+            aws logs tail "/ecs/kong-${ENV}-configure" --since 10m || true
+            exit 1
+          fi
+
+          echo "Kong configuration completed successfully!"
+
+      - name: Verify Kong services
+        run: |
+          ENV="${{ steps.cfg.outputs.environment }}"
+          # Use agencyheight.com domain (SiteGround CNAME), not joinhobnob.com (broken DNS)
+          PROXY_URL="https://api-${ENV}.agencyheight.com"
+
+          echo "--- Kong Proxy ---"
+          curl -sk "${PROXY_URL}/agencyheight/api/v1/health" -w "\nHTTP %{http_code}\n" || echo "Kong proxy not reachable"

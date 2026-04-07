@@ -184,6 +184,48 @@ resource "aws_vpc_security_group_egress_rule" "kong_to_dns_udp" {
   ip_protocol       = "udp"
 }
 
+# --- Kong Manager GUI (conditional: proxy ALB → ports 8001/8002) ---
+
+resource "aws_vpc_security_group_egress_rule" "alb_to_kong_gui" {
+  count                        = var.enable_admin_gui ? 1 : 0
+  security_group_id            = aws_security_group.kong_alb.id
+  description                  = "ALB to Kong Manager GUI port"
+  referenced_security_group_id = aws_security_group.kong_gateway.id
+  from_port                    = 8002
+  to_port                      = 8002
+  ip_protocol                  = "tcp"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "kong_gui_from_alb" {
+  count                        = var.enable_admin_gui ? 1 : 0
+  security_group_id            = aws_security_group.kong_gateway.id
+  description                  = "Kong Manager GUI from proxy ALB"
+  referenced_security_group_id = aws_security_group.kong_alb.id
+  from_port                    = 8002
+  to_port                      = 8002
+  ip_protocol                  = "tcp"
+}
+
+resource "aws_vpc_security_group_egress_rule" "alb_to_kong_admin_public" {
+  count                        = var.enable_admin_gui ? 1 : 0
+  security_group_id            = aws_security_group.kong_alb.id
+  description                  = "ALB to Kong Admin API (for GUI browser access)"
+  referenced_security_group_id = aws_security_group.kong_gateway.id
+  from_port                    = var.kong_admin_port
+  to_port                      = var.kong_admin_port
+  ip_protocol                  = "tcp"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "kong_admin_from_proxy_alb" {
+  count                        = var.enable_admin_gui ? 1 : 0
+  security_group_id            = aws_security_group.kong_gateway.id
+  description                  = "Admin API from proxy ALB (for GUI browser access)"
+  referenced_security_group_id = aws_security_group.kong_alb.id
+  from_port                    = var.kong_admin_port
+  to_port                      = var.kong_admin_port
+  ip_protocol                  = "tcp"
+}
+
 # --- RDS Security Group ---
 resource "aws_security_group" "kong_rds" {
   name        = "${var.name_prefix}-kong-rds-sg"

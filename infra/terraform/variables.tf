@@ -159,3 +159,35 @@ variable "enable_ecs_exec" {
   type        = bool
   default     = true
 }
+
+# --- Kong Manager GUI ---
+
+variable "enable_admin_gui" {
+  description = "Enable Kong Manager GUI"
+  type        = bool
+  default     = false
+}
+
+variable "admin_gui_domain" {
+  description = "Domain for Kong Manager GUI (e.g., kong-staging.agencyheight.com)"
+  type        = string
+  default     = ""
+}
+
+variable "admin_gui_api_domain" {
+  description = "Domain for Kong Admin API browser access (e.g., kong-api-staging.agencyheight.com)"
+  type        = string
+  default     = ""
+}
+
+variable "admin_gui_allowed_cidrs" {
+  description = "IP CIDRs allowed to access Kong Manager GUI and Admin API (empty = no restriction)"
+  type        = list(string)
+  default     = []
+}
+
+variable "agencyheight_acm_certificate_arn" {
+  description = "ACM certificate for *.agencyheight.com (for GUI domains on proxy ALB)"
+  type        = string
+  default     = ""
+}

@@ -139,3 +139,35 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+
+# --- Kong Manager GUI ---
+
+variable "enable_admin_gui" {
+  description = "Enable Kong Manager GUI on port 8002"
+  type        = bool
+  default     = false
+}
+
+variable "admin_gui_url" {
+  description = "Public URL for Kong Manager GUI (e.g., https://kong-staging.agencyheight.com)"
+  type        = string
+  default     = ""
+}
+
+variable "admin_gui_api_url" {
+  description = "URL the GUI uses to reach the Admin API from the browser (e.g., https://kong-api-staging.agencyheight.com)"
+  type        = string
+  default     = ""
+}
+
+variable "gui_target_group_arn" {
+  description = "Target group ARN for Kong Manager GUI (port 8002)"
+  type        = string
+  default     = ""
+}
+
+variable "admin_public_target_group_arn" {
+  description = "Target group ARN for Kong Admin API via proxy ALB (browser access for GUI)"
+  type        = string
+  default     = ""
+}

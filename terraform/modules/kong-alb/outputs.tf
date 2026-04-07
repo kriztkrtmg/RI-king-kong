@@ -37,3 +37,11 @@ output "admin_target_group_arn" {
 output "proxy_listener_arn" {
   value = aws_lb_listener.kong_proxy_https.arn
 }
+
+output "gui_target_group_arn" {
+  value = var.enable_admin_gui ? aws_lb_target_group.kong_gui[0].arn : ""
+}
+
+output "admin_public_target_group_arn" {
+  value = var.enable_admin_gui ? aws_lb_target_group.kong_admin_public[0].arn : ""
+}

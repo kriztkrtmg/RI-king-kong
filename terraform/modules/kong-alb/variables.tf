@@ -59,3 +59,35 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+
+# --- Kong Manager GUI ---
+
+variable "enable_admin_gui" {
+  description = "Enable Kong Manager GUI on the proxy ALB"
+  type        = bool
+  default     = false
+}
+
+variable "admin_gui_domain" {
+  description = "Domain for Kong Manager GUI (e.g., kong-staging.agencyheight.com)"
+  type        = string
+  default     = ""
+}
+
+variable "admin_gui_api_domain" {
+  description = "Domain for Kong Admin API browser access (e.g., kong-api-staging.agencyheight.com)"
+  type        = string
+  default     = ""
+}
+
+variable "admin_gui_allowed_cidrs" {
+  description = "IP CIDRs allowed to access Kong Manager GUI and Admin API (empty = no restriction)"
+  type        = list(string)
+  default     = []
+}
+
+variable "agencyheight_acm_certificate_arn" {
+  description = "ACM certificate ARN for *.agencyheight.com (needed for GUI domains)"
+  type        = string
+  default     = ""
+}

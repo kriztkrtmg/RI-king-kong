@@ -344,7 +344,7 @@ kong_post "/services/agencyheight-service/plugins" '{
 kong_post "/services/agencyheight-service/plugins" '{
   "name": "cors",
   "config": {
-    "origins": ["https://agencyheight.com", "https://forms.agencyheight.com", "http://localhost:3000"],
+    "origins": ["https://*.agencyheight.com", "http://localhost:3000"],
     "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     "headers": ["Authorization", "Content-Type", "X-API-Key", "X-Request-ID"],
     "exposed_headers": ["X-Request-ID"],
@@ -618,6 +618,21 @@ kong_post "/services/agencyheight-public-service/plugins" '{
     "hour": 2000,
     "policy": "local",
     "fault_tolerant": true
+  }
+}'
+
+# AgencyHeight public: CORS for SPA clients (same as authenticated service)
+# NOTE: wildcard *.agencyheight.com alone may not work on all Kong versions.
+# Include explicit origins for each environment alongside the wildcard.
+kong_post "/services/agencyheight-public-service/plugins" '{
+  "name": "cors",
+  "config": {
+    "origins": ["https://*.agencyheight.com", "https://next-dev.agencyheight.com", "https://next-staging.agencyheight.com", "https://agencyheight.com", "http://localhost:3000"],
+    "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    "headers": ["Authorization", "Content-Type", "X-API-Key", "X-Request-ID"],
+    "exposed_headers": ["X-Request-ID"],
+    "credentials": true,
+    "max_age": 3600
   }
 }'
 

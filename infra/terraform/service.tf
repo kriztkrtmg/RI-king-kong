@@ -13,6 +13,7 @@ module "security_groups" {
   alb_ingress_cidr               = "0.0.0.0/0"
   upstream_ports                 = [8080, 8098, 8099]
   existing_alb_security_group_id = var.existing_alb_security_group_id
+  enable_admin_gui               = var.enable_admin_gui
   tags                           = local.tags
 }
 
@@ -48,7 +49,12 @@ module "kong_alb" {
   acm_certificate_arn         = var.acm_certificate_arn
   internal                    = var.proxy_alb_internal
   access_logs_bucket          = var.access_logs_bucket
-  tags                        = local.tags
+  enable_admin_gui                 = var.enable_admin_gui
+  admin_gui_domain                 = var.admin_gui_domain
+  admin_gui_api_domain             = var.admin_gui_api_domain
+  admin_gui_allowed_cidrs          = var.admin_gui_allowed_cidrs
+  agencyheight_acm_certificate_arn = var.agencyheight_acm_certificate_arn
+  tags                             = local.tags
 }
 
 # --- Kong ECS (Gateway + Migrations) ---
@@ -84,6 +90,12 @@ module "kong_ecs" {
   proxy_target_group_arn = module.kong_alb.proxy_target_group_arn
   admin_target_group_arn = module.kong_alb.admin_target_group_arn
   proxy_alb_arn_suffix   = module.kong_alb.proxy_alb_arn_suffix
+
+  enable_admin_gui     = var.enable_admin_gui
+  admin_gui_url        = var.enable_admin_gui ? "https://${var.admin_gui_domain}" : ""
+  admin_gui_api_url    = var.enable_admin_gui ? "https://${var.admin_gui_api_domain}" : ""
+  gui_target_group_arn          = module.kong_alb.gui_target_group_arn
+  admin_public_target_group_arn = module.kong_alb.admin_public_target_group_arn
 
   log_retention_days = var.log_retention_days
   enable_ecs_exec    = var.enable_ecs_exec
