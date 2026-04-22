@@ -68,6 +68,19 @@ kong_put() {
   fi
 }
 
+# Delete an existing plugin by name on a service (allows kong_post to recreate with updated config)
+kong_delete_plugin() {
+  local service="$1"
+  local plugin_name="$2"
+  local _id
+  _id=$(curl -s "${KONG_ADMIN}/services/${service}/plugins" \
+    | jq -r --arg name "$plugin_name" '.data[] | select(.name == $name) | .id' | head -1)
+  if [ -n "$_id" ] && [ "$_id" != "null" ]; then
+    curl -s -X DELETE "${KONG_ADMIN}/services/${service}/plugins/${_id}" > /dev/null
+    echo "  DEL  /services/${service}/plugins/${plugin_name} (${_id})"
+  fi
+}
+
 kong_post() {
   local path="$1"
   local data="$2"
@@ -349,6 +362,7 @@ kong_post "/services/agencyheight-service/plugins" '{
 }'
 
 # AgencyHeight: CORS for SPA clients + Auth0 Classic Login
+kong_delete_plugin "agencyheight-service" "cors"
 kong_post "/services/agencyheight-service/plugins" '{
   "name": "cors",
   "config": {
@@ -632,6 +646,7 @@ kong_post "/services/agencyheight-public-service/plugins" '{
 # AgencyHeight public: CORS for SPA clients + Auth0 Classic Login
 # NOTE: wildcard *.agencyheight.com alone may not work on all Kong versions.
 # Include explicit origins for each environment alongside the wildcard.
+kong_delete_plugin "agencyheight-public-service" "cors"
 kong_post "/services/agencyheight-public-service/plugins" '{
   "name": "cors",
   "config": {
