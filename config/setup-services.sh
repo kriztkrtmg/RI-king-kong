@@ -26,6 +26,14 @@ KONG_ADMIN="${1:?Usage: $0 <KONG_ADMIN_URL>}"
 AUTH0_DOMAIN="${AUTH0_DOMAIN:-renegade.us.auth0.com}"
 AUTH0_DOMAINS="${AUTH0_DOMAINS:-${AUTH0_DOMAIN}}"
 
+# Build CORS origin entries from AUTH0_DOMAINS (for Auth0 Classic Login cross-origin calls)
+_CORS_AUTH0=""
+IFS=',' read -ra _AD <<< "${AUTH0_DOMAINS}"
+for _d in "${_AD[@]}"; do
+  _d="${_d// /}"
+  _CORS_AUTH0="${_CORS_AUTH0}, \"https://${_d}\""
+done
+
 echo "==> Waiting for Kong Admin API at ${KONG_ADMIN}..."
 for i in $(seq 1 30); do
   if curl -sf "${KONG_ADMIN}/status" > /dev/null 2>&1; then
@@ -340,11 +348,11 @@ kong_post "/services/agencyheight-service/plugins" '{
   }
 }'
 
-# AgencyHeight: CORS for SPA clients
+# AgencyHeight: CORS for SPA clients + Auth0 Classic Login
 kong_post "/services/agencyheight-service/plugins" '{
   "name": "cors",
   "config": {
-    "origins": ["https://*.agencyheight.com", "http://localhost:3000"],
+    "origins": ["https://*.agencyheight.com", "http://localhost:3000"'"${_CORS_AUTH0}"'],
     "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     "headers": ["Authorization", "Content-Type", "X-API-Key", "X-Request-ID", "Cache-Control"],
     "exposed_headers": ["X-Request-ID"],
@@ -621,13 +629,13 @@ kong_post "/services/agencyheight-public-service/plugins" '{
   }
 }'
 
-# AgencyHeight public: CORS for SPA clients (same as authenticated service)
+# AgencyHeight public: CORS for SPA clients + Auth0 Classic Login
 # NOTE: wildcard *.agencyheight.com alone may not work on all Kong versions.
 # Include explicit origins for each environment alongside the wildcard.
 kong_post "/services/agencyheight-public-service/plugins" '{
   "name": "cors",
   "config": {
-    "origins": ["https://*.agencyheight.com", "https://next-dev.agencyheight.com", "https://next-staging.agencyheight.com", "https://agencyheight.com", "http://localhost:3000"],
+    "origins": ["https://*.agencyheight.com", "https://next-dev.agencyheight.com", "https://next-staging.agencyheight.com", "https://agencyheight.com", "http://localhost:3000"'"${_CORS_AUTH0}"'],
     "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     "headers": ["Authorization", "Content-Type", "X-API-Key", "X-Request-ID", "Cache-Control"],
     "exposed_headers": ["X-Request-ID"],
