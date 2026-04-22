@@ -52,6 +52,26 @@ fi
 
 echo "    Auth0 current key kid: ${AUTH0_KID}"
 
+# --- Step 1b: Extract RSA public key from x5c certificate ---
+# Kong 3.9 requires the RSA public key, not the raw x5c certificate.
+
+if [ -z "${AUTH0_X5C}" ] || [ "${AUTH0_X5C}" = "null" ]; then
+  echo "ERROR: Could not extract x5c certificate from JWKS."
+  echo "       Download PEM manually: https://${AUTH0_DOMAIN}/pem"
+  exit 1
+fi
+
+AUTH0_RSA_KEY=$(printf '%s\n' \
+  "-----BEGIN CERTIFICATE-----" "${AUTH0_X5C}" "-----END CERTIFICATE-----" \
+  | openssl x509 -pubkey -noout 2>/dev/null)
+
+if [ -z "${AUTH0_RSA_KEY}" ]; then
+  echo "ERROR: Could not extract RSA public key via openssl."
+  exit 1
+fi
+
+echo "    Extracted RSA public key from x5c certificate."
+
 # --- Step 2: Fetch current JWT credential from Kong ---
 
 KONG_JWT_RESPONSE=$(curl -sf "${KONG_ADMIN}/consumers/${CONSUMER}/jwt" 2>/dev/null || echo "")
@@ -61,20 +81,20 @@ if [ -z "${KONG_JWT_RESPONSE}" ]; then
   exit 1
 fi
 
-CREDENTIAL_COUNT=$(echo "${KONG_JWT_RESPONSE}" | jq -r '.data | length')
+# Find credential matching this Auth0 issuer
+ISSUER="https://${AUTH0_DOMAIN}/"
+EXISTING_CREDENTIAL_ID=$(echo "${KONG_JWT_RESPONSE}" | jq -r --arg iss "${ISSUER}" '.data[] | select(.key == $iss) | .id' | head -1)
+KONG_RSA_KEY=$(echo "${KONG_JWT_RESPONSE}" | jq -r --arg iss "${ISSUER}" '.data[] | select(.key == $iss) | .rsa_public_key' | head -1)
 
-if [ "${CREDENTIAL_COUNT}" = "0" ]; then
-  echo "    No JWT credentials found in Kong. Registering new key..."
+if [ -z "${EXISTING_CREDENTIAL_ID}" ]; then
+  echo "    No JWT credential found for issuer ${ISSUER}. Registering new key..."
   NEEDS_UPDATE="true"
-  EXISTING_CREDENTIAL_ID=""
 else
-  # Kong's jwt plugin uses the 'key' field as the issuer identifier.
-  # We set it to the Auth0 issuer URL during setup-services.sh.
-  EXISTING_CREDENTIAL_ID=$(echo "${KONG_JWT_RESPONSE}" | jq -r '.data[0].id')
-  KONG_RSA_KEY=$(echo "${KONG_JWT_RESPONSE}" | jq -r '.data[0].rsa_public_key')
+  # Compare RSA public keys (normalize whitespace for comparison)
+  AUTH0_KEY_NORM=$(echo "${AUTH0_RSA_KEY}" | tr -d '[:space:]')
+  KONG_KEY_NORM=$(echo "${KONG_RSA_KEY}" | tr -d '[:space:]')
 
-  # Compare the x5c certificate — if Auth0 rotated, the cert will differ.
-  if echo "${KONG_RSA_KEY}" | grep -q "${AUTH0_X5C}"; then
+  if [ "${AUTH0_KEY_NORM}" = "${KONG_KEY_NORM}" ]; then
     echo "    Kong JWT credential matches Auth0 key. No rotation needed."
     NEEDS_UPDATE="false"
   else
@@ -86,30 +106,24 @@ fi
 # --- Step 3: Update Kong JWT credential if needed ---
 
 if [ "${NEEDS_UPDATE}" = "true" ]; then
-  if [ -z "${AUTH0_X5C}" ] || [ "${AUTH0_X5C}" = "null" ]; then
-    echo "ERROR: Could not extract x5c certificate from JWKS."
-    echo "       Download PEM manually: https://${AUTH0_DOMAIN}/pem"
-    exit 1
-  fi
-
-  RSA_PUBLIC_KEY="-----BEGIN CERTIFICATE-----\n${AUTH0_X5C}\n-----END CERTIFICATE-----"
-
   # Delete old credential if it exists
   if [ -n "${EXISTING_CREDENTIAL_ID}" ]; then
     echo "    Deleting old JWT credential (${EXISTING_CREDENTIAL_ID})..."
     curl -sf -X DELETE "${KONG_ADMIN}/consumers/${CONSUMER}/jwt/${EXISTING_CREDENTIAL_ID}" > /dev/null
   fi
 
-  # Register new credential
+  # Register new credential using jq for proper JSON escaping
   echo "    Registering new JWT credential with kid: ${AUTH0_KID}..."
+  PAYLOAD=$(jq -n \
+    --arg alg "RS256" \
+    --arg key "${ISSUER}" \
+    --arg rsa "${AUTH0_RSA_KEY}" \
+    '{algorithm: $alg, key: $key, rsa_public_key: $rsa}')
+
   STATUS=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
     "${KONG_ADMIN}/consumers/${CONSUMER}/jwt" \
     -H "Content-Type: application/json" \
-    -d '{
-      "algorithm": "RS256",
-      "key": "https://'"${AUTH0_DOMAIN}"'/",
-      "rsa_public_key": "'"$(printf '%b' "${RSA_PUBLIC_KEY}")"'"
-    }')
+    -d "${PAYLOAD}")
 
   if [[ "${STATUS}" =~ ^(200|201|409)$ ]]; then
     echo ""
