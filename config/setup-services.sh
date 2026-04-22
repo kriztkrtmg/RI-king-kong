@@ -346,7 +346,7 @@ kong_post "/services/agencyheight-service/plugins" '{
   "config": {
     "origins": ["https://*.agencyheight.com", "http://localhost:3000"],
     "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    "headers": ["Authorization", "Content-Type", "X-API-Key", "X-Request-ID"],
+    "headers": ["Authorization", "Content-Type", "X-API-Key", "X-Request-ID", "Cache-Control"],
     "exposed_headers": ["X-Request-ID"],
     "credentials": true,
     "max_age": 3600
@@ -629,7 +629,7 @@ kong_post "/services/agencyheight-public-service/plugins" '{
   "config": {
     "origins": ["https://*.agencyheight.com", "https://next-dev.agencyheight.com", "https://next-staging.agencyheight.com", "https://agencyheight.com", "http://localhost:3000"],
     "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    "headers": ["Authorization", "Content-Type", "X-API-Key", "X-Request-ID"],
+    "headers": ["Authorization", "Content-Type", "X-API-Key", "X-Request-ID", "Cache-Control"],
     "exposed_headers": ["X-Request-ID"],
     "credentials": true,
     "max_age": 3600
@@ -682,6 +682,30 @@ kong_put "/services/agencyheight-public-service/routes/agencyheight-stripe-webho
 kong_put "/services/agencyheight-public-service/routes/agencyheight-public-assets" '{
   "name": "agencyheight-public-assets",
   "paths": ["/agencyheight/public"],
+  "strip_path": false,
+  "protocols": ["http", "https"]
+}'
+
+# Short URL redirect route (via /agencyheight prefix — standard API path)
+kong_put "/services/agencyheight-public-service/routes/agencyheight-short-url" '{
+  "name": "agencyheight-short-url",
+  "paths": ["/agencyheight/r"],
+  "strip_path": false,
+  "protocols": ["http", "https"]
+}'
+
+# Top-level /r route (direct access — for short URL domain later)
+kong_put "/services/agencyheight-public-service/routes/short-url-direct" '{
+  "name": "short-url-direct",
+  "paths": ["/r"],
+  "strip_path": false,
+  "protocols": ["http", "https"]
+}'
+
+# Top-level /public route (Precis webhook calls without /agencyheight prefix)
+kong_put "/services/agencyheight-public-service/routes/public-direct" '{
+  "name": "public-direct",
+  "paths": ["/public"],
   "strip_path": false,
   "protocols": ["http", "https"]
 }'
