@@ -10,7 +10,7 @@ on:
         options:
           - dev
           - staging
-           - production
+          - production
 
 permissions:
   id-token: write
