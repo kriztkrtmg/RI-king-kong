@@ -81,6 +81,19 @@ kong_delete_plugin() {
   fi
 }
 
+# Delete an existing plugin by name on a route
+kong_delete_plugin_on_route() {
+  local route="$1"
+  local plugin_name="$2"
+  local _id
+  _id=$(curl -s "${KONG_ADMIN}/routes/${route}/plugins" \
+    | jq -r --arg name "$plugin_name" '.data[] | select(.name == $name) | .id' | head -1)
+  if [ -n "$_id" ] && [ "$_id" != "null" ]; then
+    curl -s -X DELETE "${KONG_ADMIN}/routes/${route}/plugins/${_id}" > /dev/null
+    echo "  DEL  /routes/${route}/plugins/${plugin_name} (${_id})"
+  fi
+}
+
 kong_post() {
   local path="$1"
   local data="$2"
@@ -732,6 +745,32 @@ kong_put "/services/agencyheight-public-service/routes/public-direct" '{
   "strip_path": false,
   "protocols": ["http", "https"]
 }'
+
+# Short URL host-based route: d.aght.us/{shortCode} → /r/{shortCode}
+SHORT_URL_HOST="${SHORT_URL_HOST:-}"
+if [ -n "${SHORT_URL_HOST}" ]; then
+  echo ""
+  echo "==> Configuring short URL host route for ${SHORT_URL_HOST}..."
+
+  kong_put "/services/agencyheight-public-service/routes/short-url-host-route" '{
+    "name": "short-url-host-route",
+    "hosts": ["'"${SHORT_URL_HOST}"'"],
+    "paths": ["/"],
+    "strip_path": false,
+    "protocols": ["http", "https"]
+  }'
+
+  # Route-level pre-function: prepend /r to path (overrides service-level pre-function)
+  kong_delete_plugin_on_route "short-url-host-route" "pre-function"
+  kong_post "/routes/short-url-host-route/plugins" '{
+    "name": "pre-function",
+    "config": {
+      "access": ["local uri = ngx.var.uri; kong.service.request.set_path(\"/r\" .. uri)"]
+    }
+  }'
+
+  echo "    ${SHORT_URL_HOST}/{code} → backend /r/{code}"
+fi
 
 echo ""
 echo "==> Kong configuration complete!"
