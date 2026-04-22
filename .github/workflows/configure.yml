@@ -10,7 +10,7 @@ on:
         options:
           - dev
           - staging
-          # - production  # TODO: enable when ready
+           - production
 
 permissions:
   id-token: write
@@ -47,7 +47,7 @@ jobs:
           # Use the internal ALB DNS directly with curl -k to skip SSL cert mismatch.
           # The admin_url is resolved dynamically below from the ALB DNS name.
           if [ "$ENV" = "production" ]; then
-            echo "auth0_domains=renegade.us.auth0.com,agencyheight.us.auth0.com" >> "$GITHUB_OUTPUT"
+            echo "auth0_domains=renegade.us.auth0.com,agencyheight-prod.us.auth0.com" >> "$GITHUB_OUTPUT"
             echo "alb_name=hn-alb-prod" >> "$GITHUB_OUTPUT"
           elif [ "$ENV" = "staging" ]; then
             echo "auth0_domains=renegade.us.auth0.com,agencyheight-staging.us.auth0.com" >> "$GITHUB_OUTPUT"
@@ -152,7 +152,7 @@ jobs:
               "name": "configure",
               "image": "alpine:3.20",
               "essential": true,
-              "command": ["sh", "-c", "apk add --no-cache curl jq bash aws-cli openssl > /dev/null 2>&1 && aws s3 cp s3://${BUCKET}/${S3_PREFIX}/setup-services.sh /tmp/setup.sh && aws s3 cp s3://${BUCKET}/${S3_PREFIX}/rotate-jwks.sh /tmp/rotate.sh && chmod +x /tmp/setup.sh /tmp/rotate.sh && AUTH0_DOMAINS='${AUTH0_DOMAINS}' UPSTREAM_ALB_HOST='${ALB_DNS}' bash /tmp/setup.sh ${ADMIN_URL} && AUTH0_DOMAIN=renegade.us.auth0.com bash /tmp/rotate.sh ${ADMIN_URL} && AUTH0_DOMAIN=agencyheight-${ENV}.us.auth0.com bash /tmp/rotate.sh ${ADMIN_URL}"],
+              "command": ["sh", "-c", "apk add --no-cache curl jq bash aws-cli openssl > /dev/null 2>&1 && aws s3 cp s3://${BUCKET}/${S3_PREFIX}/setup-services.sh /tmp/setup.sh && aws s3 cp s3://${BUCKET}/${S3_PREFIX}/rotate-jwks.sh /tmp/rotate.sh && chmod +x /tmp/setup.sh /tmp/rotate.sh && AUTH0_DOMAINS='${AUTH0_DOMAINS}' UPSTREAM_ALB_HOST='${ALB_DNS}' bash /tmp/setup.sh ${ADMIN_URL} && for d in $(echo '${AUTH0_DOMAINS}' | tr ',' ' '); do AUTH0_DOMAIN=$d bash /tmp/rotate.sh ${ADMIN_URL}; done"],
               "logConfiguration": {
                 "logDriver": "awslogs",
                 "options": {
