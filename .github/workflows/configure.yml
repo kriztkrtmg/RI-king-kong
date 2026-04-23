@@ -49,14 +49,17 @@ jobs:
           if [ "$ENV" = "production" ]; then
             echo "auth0_domains=renegade.us.auth0.com,agencyheight-prod.us.auth0.com" >> "$GITHUB_OUTPUT"
             echo "alb_name=hn-alb-prod" >> "$GITHUB_OUTPUT"
+            echo "cluster_name=prod-api-hn" >> "$GITHUB_OUTPUT"
             echo "short_url_host=" >> "$GITHUB_OUTPUT"
           elif [ "$ENV" = "staging" ]; then
             echo "auth0_domains=renegade.us.auth0.com,agencyheight-staging.us.auth0.com" >> "$GITHUB_OUTPUT"
             echo "alb_name=hn-alb-staging" >> "$GITHUB_OUTPUT"
+            echo "cluster_name=staging-api-hn" >> "$GITHUB_OUTPUT"
             echo "short_url_host=" >> "$GITHUB_OUTPUT"
           else
             echo "auth0_domains=renegade.us.auth0.com,agencyheight-dev.us.auth0.com" >> "$GITHUB_OUTPUT"
             echo "alb_name=hn-alb-dev" >> "$GITHUB_OUTPUT"
+            echo "cluster_name=dev-api-hn" >> "$GITHUB_OUTPUT"
             echo "short_url_host=d.aght.us" >> "$GITHUB_OUTPUT"
           fi
 
@@ -86,7 +89,7 @@ jobs:
           ALB_DNS="${{ steps.alb.outputs.dns }}"
           AUTH0_DOMAINS="${{ steps.cfg.outputs.auth0_domains }}"
           SHORT_URL_HOST="${{ steps.cfg.outputs.short_url_host }}"
-          CLUSTER="${ENV}-api-hn"
+          CLUSTER="${{ steps.cfg.outputs.cluster_name }}"
           GATEWAY_SERVICE="kong-${ENV}-gateway-service"
 
           # Get network config from the running gateway service
