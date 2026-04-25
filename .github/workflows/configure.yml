@@ -55,7 +55,7 @@ jobs:
             echo "auth0_domains=renegade.us.auth0.com,agencyheight-staging.us.auth0.com" >> "$GITHUB_OUTPUT"
             echo "alb_name=hn-alb-staging" >> "$GITHUB_OUTPUT"
             echo "cluster_name=staging-api-hn" >> "$GITHUB_OUTPUT"
-            echo "short_url_host=" >> "$GITHUB_OUTPUT"
+            echo "short_url_host=s.aght.us" >> "$GITHUB_OUTPUT"
           else
             echo "auth0_domains=renegade.us.auth0.com,agencyheight-dev.us.auth0.com" >> "$GITHUB_OUTPUT"
             echo "alb_name=hn-alb-dev" >> "$GITHUB_OUTPUT"
