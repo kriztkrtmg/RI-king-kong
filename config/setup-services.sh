@@ -381,7 +381,7 @@ kong_post "/services/agencyheight-service/plugins" '{
   "config": {
     "origins": ["https://*.agencyheight.com", "https://dev.agents.agencyheight.com", "https://next-staging.agencyheight.com", "https://next-prod.agencyheight.com", "https://agencyheight.com", "http://localhost:3000"'"${_CORS_AUTH0}"'],
     "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    "headers": ["Authorization", "Content-Type", "X-API-Key", "X-Request-ID", "Cache-Control"],
+    "headers": ["Authorization", "Content-Type", "X-API-Key", "X-Request-ID", "X-Timezone", "Cache-Control"],
     "exposed_headers": ["X-Request-ID"],
     "credentials": true,
     "max_age": 3600
@@ -665,7 +665,7 @@ kong_post "/services/agencyheight-public-service/plugins" '{
   "config": {
     "origins": ["https://*.agencyheight.com", "https://dev.agents.agencyheight.com", "https://next-staging.agencyheight.com", "https://next-prod.agencyheight.com", "https://agencyheight.com", "http://localhost:3000"'"${_CORS_AUTH0}"'],
     "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    "headers": ["Authorization", "Content-Type", "X-API-Key", "X-Request-ID", "Cache-Control"],
+    "headers": ["Authorization", "Content-Type", "X-API-Key", "X-Request-ID", "X-Timezone", "Cache-Control"],
     "exposed_headers": ["X-Request-ID"],
     "credentials": true,
     "max_age": 3600
