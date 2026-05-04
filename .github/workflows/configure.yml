@@ -50,7 +50,7 @@ jobs:
             echo "auth0_domains=renegade.us.auth0.com,agencyheight-prod.us.auth0.com" >> "$GITHUB_OUTPUT"
             echo "alb_name=hn-alb-prod" >> "$GITHUB_OUTPUT"
             echo "cluster_name=prod-api-hn" >> "$GITHUB_OUTPUT"
-            echo "short_url_host=" >> "$GITHUB_OUTPUT"
+            echo "short_url_host=aght.us" >> "$GITHUB_OUTPUT"
           elif [ "$ENV" = "staging" ]; then
             echo "auth0_domains=renegade.us.auth0.com,agencyheight-staging.us.auth0.com" >> "$GITHUB_OUTPUT"
             echo "alb_name=hn-alb-staging" >> "$GITHUB_OUTPUT"
