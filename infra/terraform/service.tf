@@ -103,6 +103,14 @@ module "kong_ecs" {
   tags = local.tags
 }
 
+# --- Additional SSL certificate for aght.us / *.aght.us (short URL domain) ---
+
+resource "aws_lb_listener_certificate" "aght_us" {
+  count           = var.aght_acm_certificate_arn != "" ? 1 : 0
+  listener_arn    = module.kong_alb.proxy_listener_arn
+  certificate_arn = var.aght_acm_certificate_arn
+}
+
 # --- Route53 ---
 
 module "route53" {

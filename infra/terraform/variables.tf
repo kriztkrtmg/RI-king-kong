@@ -191,3 +191,9 @@ variable "agencyheight_acm_certificate_arn" {
   type        = string
   default     = ""
 }
+
+variable "aght_acm_certificate_arn" {
+  description = "ACM certificate for aght.us / *.aght.us (short URL domain on proxy ALB)"
+  type        = string
+  default     = ""
+}
