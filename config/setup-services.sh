@@ -379,7 +379,7 @@ kong_delete_plugin "agencyheight-service" "cors"
 kong_post "/services/agencyheight-service/plugins" '{
   "name": "cors",
   "config": {
-    "origins": ["https://*.agencyheight.com", "https://dev.agents.agencyheight.com", "https://next-staging.agencyheight.com", "https://agents.agencyheight.com", "https://agencyheight.com", "http://localhost:3000"'"${_CORS_AUTH0}"'],
+    "origins": ["https://*.agencyheight.com", "https://dev.agents.agencyheight.com", "https://staging.agents.agencyheight.com", "https://agents.agencyheight.com", "https://agencyheight.com", "http://localhost:3000"'"${_CORS_AUTH0}"'],
     "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     "headers": ["Authorization", "Content-Type", "X-API-Key", "X-Request-ID", "X-Timezone", "Cache-Control"],
     "exposed_headers": ["X-Request-ID"],
@@ -663,7 +663,7 @@ kong_delete_plugin "agencyheight-public-service" "cors"
 kong_post "/services/agencyheight-public-service/plugins" '{
   "name": "cors",
   "config": {
-    "origins": ["https://*.agencyheight.com", "https://dev.agents.agencyheight.com", "https://next-staging.agencyheight.com", "https://agents.agencyheight.com", "https://agencyheight.com", "http://localhost:3000"'"${_CORS_AUTH0}"'],
+    "origins": ["https://*.agencyheight.com", "https://dev.agents.agencyheight.com", "https://staging.agents.agencyheight.com", "https://agents.agencyheight.com", "https://agencyheight.com", "http://localhost:3000"'"${_CORS_AUTH0}"'],
     "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     "headers": ["Authorization", "Content-Type", "X-API-Key", "X-Request-ID", "X-Timezone", "Cache-Control"],
     "exposed_headers": ["X-Request-ID"],
